@@ -1,0 +1,65 @@
+import csv
+import os
+import time
+from family_tree_core import FamilyTreeSystem
+
+
+def _count_recursive(node) -> int:
+    total = 1
+    for child in node.children:
+        total += _count_recursive(child)
+    return total
+
+
+def traverse_recursive_dfs(system: FamilyTreeSystem) -> int:
+    return sum(_count_recursive(r) for r in system.roots)
+
+
+def traverse_level_bfs(system: FamilyTreeSystem) -> int:
+    levels = system.bfs_traverse_and_index()
+    return sum(len(members) for members in levels.values())
+
+
+def measure_min_ms(fn, runs: int = 5) -> float:
+    durations_ms: list[float] = []
+    for _ in range(max(5, runs)):
+        start = time.perf_counter()
+        fn()
+        end = time.perf_counter()
+        durations_ms.append((end - start) * 1000.0)
+    return min(durations_ms)
+
+
+def run_all_benchmarks(output_dir: str = "outputs", seed: int = 42, runs: int = 5) -> list[dict]:
+    os.makedirs(output_dir, exist_ok=True)
+    # Các mốc tăng gấp đôi trong dải 10^3 đến 10^5
+    sample_sizes = [1000, 2000, 4000, 8000, 16000, 32000, 64000, 100000]
+    records: list[dict] = []
+
+    for n in sample_sizes:
+        sys_tree = FamilyTreeSystem()
+        sys_tree.generate_mock_family(n=n, seed=seed)
+
+        bfs_ms = measure_min_ms(lambda: traverse_level_bfs(sys_tree), runs=runs)
+        dfs_ms = measure_min_ms(lambda: traverse_recursive_dfs(sys_tree), runs=runs)
+
+        rec = {
+            "n": n,
+            "generations": len(sys_tree.generations_sorted),
+            "bfs_min_ms": round(bfs_ms, 4),
+            "dfs_min_ms": round(dfs_ms, 4),
+        }
+        records.append(rec)
+        print(f"n={n:6d} | Đời={rec['generations']:2d} | BFS min={bfs_ms:8.4f} ms | DFS min={dfs_ms:8.4f} ms")
+
+    csv_path = os.path.join(output_dir, "benchmark_results.csv")
+    with open(csv_path, "w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=["n", "generations", "bfs_min_ms", "dfs_min_ms"])
+        writer.writeheader()
+        writer.writerows(records)
+
+    return records
+
+
+if __name__ == "__main__":
+    run_all_benchmarks()

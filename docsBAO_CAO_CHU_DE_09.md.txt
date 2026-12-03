@@ -1,0 +1,72 @@
+# BÁO CÁO ĐỀ ÁN CẤU TRÚC DỮ LIỆU VÀ GIẢI THUẬT
+## CHỦ ĐỀ 09: CÂY GIA PHẢ
+
+### PHẦN MỞ ĐẦU
+- **Trang bìa:** Tên đề án, Chủ đề 09: Cây gia phả, danh sách thành viên (Nhóm trưởng, Kiệt, Khánh), thời gian thực hiện.
+- **Bảng phân công & đánh giá chéo:**
+  - Thành viên 1 (Nhóm trưởng): Quản trị GitHub, cấu trúc Cây & BST, chặn vòng lặp, các thao tác thêm/tìm/in cây/quan hệ, mục Mở đầu, 1.1–1.2, 2.1–2.2, 3.1–3.3, 4.2, 4.4, Chương 5 (Kết luận), Phụ lục A & B.
+  - Thành viên 2 (Kiệt): Hàng đợi & BFS theo mức, đệ quy (đếm hậu duệ, độ sâu, LCA, duyệt/in), sắp xếp & tìm kiếm nhị phân theo năm sinh, kiểm thử tự động & đối chứng (`sorted`, `bisect`, `dict`), mục 1.3, 2.3–2.5, 3.2, 4.1, Phụ lục C & D.
+  - Thành viên 3 (Khánh): Giao diện Tkinter/CLI (8 chức năng), đo thực nghiệm (seed cố định, 10^3–10^5, >=5 lần lấy min), sinh 3 biểu đồ chuẩn nhãn/đơn vị/chú giải, mục 1.4, 3.4, 4.3, Chương 5 (hạn chế & hướng phát triển), lịch sử AI cho giao diện/biểu đồ ở Phụ lục B.
+- **Lời cam đoan:** Cam kết mã nguồn lõi cấu trúc dữ liệu/thuật toán do nhóm tự cài đặt; các hàm có sẵn chỉ dùng để đối chứng/kiểm thử; sử dụng AI có kiểm soát và ghi nhận đầy đủ.
+
+---
+
+### CHƯƠNG 1. TỔNG QUAN BÀI TOÁN
+- **1.1 Mô tả bài toán:** Mô hình hóa phả hệ nhiều thế hệ; hỗ trợ thêm người, thêm con, tra cứu theo mã, in cây, duyệt theo đời, tìm tổ tiên chung gần nhất (LCA), đếm hậu duệ, xác định quan hệ giữa hai người, tìm kiếm theo năm sinh trong cùng đời, và chặn vòng lặp quan hệ.
+- **1.2 Dữ liệu:** Mỗi người gồm `person_id` (mã), `full_name` (họ tên), `birth_year` (năm sinh), `parent_id` (mã cha/mẹ). Dữ liệu giả lập sinh với `seed` cố định trong dải quy mô `10^3` đến `10^5` người.
+- **1.3 Khảo sát giải pháp:** So sánh biểu diễn cây tổng quát (danh sách con trực tiếp) và cây nhị phân con trưởng – em kế; so sánh tra cứu tuyến tính/BST/bảng băm; so sánh duyệt BFS (hàng đợi) và DFS (đệ quy).
+- **1.4 Lựa chọn giải pháp:** Chọn Python, tách biệt tầng xử lý lõi (`family_tree_core.py`), tầng giao diện (`ui_tkinter.py` / `ui_cli.py`), tầng thực nghiệm/biểu đồ (`benchmark.py`, `plots.py`), và tầng kiểm thử (`tests/`).
+
+---
+
+### CHƯƠNG 2. THIẾT KẾ CẤU TRÚC DỮ LIỆU VÀ THUẬT TOÁN
+- **2.1 Kiểu dữ liệu trừu tượng (ADT):** Định nghĩa tập thao tác `AddPerson`, `AddChild`, `FindById`, `PrintTree`, `BFSTraverse`, `CountDescendants`, `MaxDepth`, `LCA`, `Relationship`, `SearchByBirthYearInGen`.
+- **2.2 Thiết kế cấu trúc dữ liệu:** `Person`, `BSTNode` / `BinarySearchTree` (khóa theo `person_id`), `ArrayQueue` (hàng đợi FIFO tự cài đặt), danh sách con sắp xếp theo `(birth_year, person_id)`.
+- **2.3 Thiết kế thuật toán & mã giả:**
+  - *Đệ quy đếm hậu duệ:* Trường hợp cơ sở `children` rỗng trả về `0`; bước đệ quy cộng `1 + count_descendants(child)` cho từng con; tính dừng vì cây hữu hạn và không có chu trình.
+  - *Đệ quy tính độ sâu:* Trường hợp cơ sở `children` rỗng trả về `1`; bước đệ quy `1 + max(max_depth(child))`.
+  - *Đệ quy tìm LCA:* Dựng đường đi tổ tiên từ gốc tới A và B, so khớp nút chung sâu nhất.
+  - *Duyệt theo mức (BFS):* Dùng `ArrayQueue`, gán `generation = parent.generation + 1`.
+  - *Sắp xếp & tìm kiếm nhị phân:* `custom_merge_sort` theo `(birth_year, person_id)` và `custom_binary_search_by_year` trên danh sách đời đã sắp xếp.
+  - *Chặn chu trình:* Duyệt ngược lên tổ tiên của `new_parent_id`; nếu gặp `person_id` hoặc trùng nút đã thăm thì từ chối.
+- **2.4 Phân tích độ phức tạp & hệ thức truy hồi:**
+  - Duyệt BFS và duyệt đệ quy toàn cây: `O(n)` thời gian (thăm mỗi nút một lần); không gian `O(w)` (chiều rộng lớn nhất của tầng với BFS) và `O(h)` (chiều cao cây với đệ quy).
+  - Tra cứu trên BST: `O(h)` (trung bình `O(log n)`, suy biến `O(n)` nếu cây lệch).
+  - Tìm LCA qua đường đi tổ tiên: `O(h)`.
+  - Sắp xếp danh sách kích thước `k`: `T(k) = 2T(k/2) + O(k) => O(k log k)`.
+  - Tìm kiếm nhị phân theo năm sinh: `O(log k + m)` (với `m` là số người trùng năm sinh ở đời đó).
+- **2.5 Kiến trúc chương trình:** Sơ đồ khối liên kết giữa UI, Core, Benchmark/Plots và Test suite.
+
+---
+
+### CHƯƠNG 3. CÀI ĐẶT VÀ GIAO DIỆN
+- **3.1 Môi trường & tổ chức mã nguồn:** Python 3.x, `tkinter`, `matplotlib`, `unittest`, cấu trúc thư mục repo GitHub.
+- **3.2 Chi tiết cài đặt:** Trình bày các đoạn mã trọng tâm của Cây/BST/chặn vòng lặp và duyệt mức/đệ quy/sắp xếp/tìm kiếm nhị phân/đối chứng.
+- **3.3 Xử lý ngoại lệ & trường hợp biên:** Mã rỗng, trùng mã, năm sinh con nhỏ hơn cha/mẹ, người không có con, không tìm thấy mã/năm sinh, tự làm cha/mẹ hoặc tạo vòng lặp gián tiếp.
+- **3.4 Giao diện:** Chèn ảnh chụp màn hình + mô tả ngắn cho cả 8 chức năng và màn hình sinh dữ liệu/thông báo lỗi.
+
+---
+
+### CHƯƠNG 4. KIỂM THỬ, THỰC NGHIỆM VÀ QUẢN LÝ MÃ NGUỒN
+- **4.1 Kiểm thử:** Kết quả chạy `unittest` và đối chứng với `sorted`, `bisect`, `dict`.
+- **4.2 Lỗi & cách sửa:** Các lỗi gặp phải khi phát triển (ví dụ chu trình gián tiếp, trùng năm sinh cùng đời, giới hạn độ sâu in cây lớn) và cách khắc phục.
+- **4.3 Thực nghiệm:**
+  - Cấu hình máy (CPU, RAM, OS, phiên bản Python — hoặc GitHub Actions runner nếu chạy CI).
+  - Phương pháp đo (`seed` cố định, `n` tăng gấp đôi từ `10^3` đến `10^5`, lặp `>= 5` lần lấy `min`, `time.perf_counter()`).
+  - Bảng số liệu từ `outputs/benchmark_results.csv`.
+  - 3 biểu đồ (`chart_1_tree_by_generation.png`, `chart_2_members_per_generation.png`, `chart_3_bfs_vs_dfs_time.png`) có đầy đủ tên trục, đơn vị, chú giải; đối chiếu kết quả thực nghiệm với độ phức tạp tuyến tính `O(n)` ở mục 2.4.
+- **4.4 Quản lý mã nguồn:** Quy trình nhánh/commit/PR trên GitHub và lịch sử tích hợp của nhóm.
+
+---
+
+### CHƯƠNG 5. KẾT LUẬN, HẠN CHẾ & HƯỚNG PHÁT TRIỂN
+- **Kết luận:** Tóm tắt những gì hệ thống đã hoàn thành theo đúng yêu cầu Chủ đề 09.
+- **Hạn chế & hướng phát triển:** Vẽ sơ đồ cây quy mô lớn trên giao diện text/canvas còn hạn chế khi `n` lên tới `10^5`; hướng mở rộng lưu/đọc file JSON/CSV, vẽ cây đồ họa có zoom/pan, cân bằng cây/BST.
+
+---
+
+### CÁC PHỤ LỤC
+- **Phụ lục A:** Hướng dẫn cài đặt và chạy chương trình (Tkinter, CLI, Benchmark, Plots, Tests).
+- **Phụ lục B:** Nhật ký sử dụng AI của nhóm (mục đích, prompt/câu hỏi, kết quả nhận được, phần chỉnh sửa & kiểm chứng thủ công — đặc biệt cho giao diện và biểu đồ).
+- **Phụ lục C:** Mã nguồn bổ sung / script đối chứng chi tiết.
+- **Phụ lục D:** Bảng ca kiểm thử (Test Cases) đầy đủ.

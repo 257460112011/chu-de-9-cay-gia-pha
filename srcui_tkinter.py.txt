@@ -1,0 +1,267 @@
+import tkinter as tk
+from tkinter import messagebox, ttk
+from family_tree_core import FamilyTreeSystem
+
+
+class FamilyTreeTkinterUI:
+    def __init__(self, root: tk.Tk):
+        self.root = root
+        self.root.title("Chủ đề 09 - Quản lý Cây Gia Phả (Tkinter)")
+        self.root.geometry("1120x700")
+
+        self.system = FamilyTreeSystem()
+        self.system.generate_mock_family(n=30, seed=42)
+
+        self._build_layout()
+        self._render_tree()
+
+    def _build_layout(self):
+        top_bar = ttk.Frame(self.root, padding=8)
+        top_bar.pack(fill=tk.X)
+
+        ttk.Label(top_bar, text="Số người mẫu (n):").pack(side=tk.LEFT)
+        self.n_entry = ttk.Entry(top_bar, width=8)
+        self.n_entry.insert(0, "30")
+        self.n_entry.pack(side=tk.LEFT, padx=4)
+
+        ttk.Label(top_bar, text="Seed:").pack(side=tk.LEFT)
+        self.seed_entry = ttk.Entry(top_bar, width=6)
+        self.seed_entry.insert(0, "42")
+        self.seed_entry.pack(side=tk.LEFT, padx=4)
+
+        ttk.Button(top_bar, text="Sinh dữ liệu mẫu", command=self._on_generate_data).pack(side=tk.LEFT, padx=4)
+
+        ttk.Label(top_bar, text="Độ sâu vẽ tối đa:").pack(side=tk.LEFT, padx=(14, 0))
+        self.depth_entry = ttk.Entry(top_bar, width=5)
+        self.depth_entry.insert(0, "5")
+        self.depth_entry.pack(side=tk.LEFT, padx=4)
+
+        ttk.Button(top_bar, text="1. Vẽ / In cây gia phả", command=self._render_tree).pack(side=tk.LEFT, padx=4)
+
+        paned = ttk.PanedWindow(self.root, orient=tk.HORIZONTAL)
+        paned.pack(fill=tk.BOTH, expand=True, padx=8, pady=(0, 8))
+
+        left_panel = ttk.Frame(paned, padding=6, width=430)
+        right_panel = ttk.Frame(paned, padding=6)
+        paned.add(left_panel, weight=1)
+        paned.add(right_panel, weight=2)
+
+        # 2. Tìm người
+        box_find = ttk.LabelFrame(left_panel, text="2. Tìm người theo mã (BST)", padding=6)
+        box_find.pack(fill=tk.X, pady=3)
+        self.find_id_entry = ttk.Entry(box_find, width=16)
+        self.find_id_entry.insert(0, "P000001")
+        self.find_id_entry.pack(side=tk.LEFT, padx=3)
+        ttk.Button(box_find, text="Tìm người", command=self._on_find_person).pack(side=tk.LEFT, padx=3)
+
+        # 3 & 4. Thêm người / Thêm con
+        box_add = ttk.LabelFrame(left_panel, text="3 & 4. Thêm người / Thêm con (Chặn vòng lặp)", padding=6)
+        box_add.pack(fill=tk.X, pady=3)
+        grid = ttk.Frame(box_add)
+        grid.pack(fill=tk.X)
+
+        ttk.Label(grid, text="Mã:").grid(row=0, column=0, sticky=tk.W)
+        self.new_id_entry = ttk.Entry(grid, width=12)
+        self.new_id_entry.grid(row=0, column=1, padx=2, pady=2)
+
+        ttk.Label(grid, text="Họ tên:").grid(row=0, column=2, sticky=tk.W)
+        self.new_name_entry = ttk.Entry(grid, width=16)
+        self.new_name_entry.grid(row=0, column=3, padx=2, pady=2)
+
+        ttk.Label(grid, text="Năm sinh:").grid(row=1, column=0, sticky=tk.W)
+        self.new_year_entry = ttk.Entry(grid, width=12)
+        self.new_year_entry.insert(0, "1998")
+        self.new_year_entry.grid(row=1, column=1, padx=2, pady=2)
+
+        ttk.Label(grid, text="Mã cha/mẹ:").grid(row=1, column=2, sticky=tk.W)
+        self.new_parent_entry = ttk.Entry(grid, width=16)
+        self.new_parent_entry.grid(row=1, column=3, padx=2, pady=2)
+
+        btn_row = ttk.Frame(box_add)
+        btn_row.pack(fill=tk.X, pady=(4, 0))
+        ttk.Button(btn_row, text="Thêm người", command=self._on_add_person).pack(side=tk.LEFT, padx=2)
+        ttk.Button(btn_row, text="Thêm con", command=self._on_add_child).pack(side=tk.LEFT, padx=2)
+
+        # 5. In theo đời + Tìm kiếm nhị phân năm sinh
+        box_gen = ttk.LabelFrame(left_panel, text="5. In theo đời & Tìm kiếm nhị phân năm sinh", padding=6)
+        box_gen.pack(fill=tk.X, pady=3)
+        ttk.Label(box_gen, text="Đời:").pack(side=tk.LEFT)
+        self.gen_entry = ttk.Entry(box_gen, width=5)
+        self.gen_entry.insert(0, "2")
+        self.gen_entry.pack(side=tk.LEFT, padx=3)
+        ttk.Button(box_gen, text="In đời", command=self._on_print_gen).pack(side=tk.LEFT, padx=3)
+
+        ttk.Label(box_gen, text="Năm:").pack(side=tk.LEFT, padx=(6, 0))
+        self.year_search_entry = ttk.Entry(box_gen, width=7)
+        self.year_search_entry.pack(side=tk.LEFT, padx=3)
+        ttk.Button(box_gen, text="Tìm NS", command=self._on_search_year).pack(side=tk.LEFT, padx=3)
+
+        # 6, 7, 8. Tổ tiên chung, Đếm hậu duệ, Quan hệ hai người
+        box_rel = ttk.LabelFrame(left_panel, text="6. Tổ tiên chung | 7. Đếm hậu duệ | 8. Quan hệ", padding=6)
+        box_rel.pack(fill=tk.X, pady=3)
+
+        r1 = ttk.Frame(box_rel)
+        r1.pack(fill=tk.X, pady=2)
+        ttk.Label(r1, text="Mã A:").pack(side=tk.LEFT)
+        self.id_a_entry = ttk.Entry(r1, width=12)
+        self.id_a_entry.insert(0, "P000001")
+        self.id_a_entry.pack(side=tk.LEFT, padx=3)
+
+        ttk.Label(r1, text="Mã B:").pack(side=tk.LEFT)
+        self.id_b_entry = ttk.Entry(r1, width=12)
+        self.id_b_entry.insert(0, "P000004")
+        self.id_b_entry.pack(side=tk.LEFT, padx=3)
+
+        r2 = ttk.Frame(box_rel)
+        r2.pack(fill=tk.X, pady=2)
+        ttk.Button(r2, text="Tổ tiên chung", command=self._on_lca).pack(side=tk.LEFT, padx=2)
+        ttk.Button(r2, text="Đếm hậu duệ (A)", command=self._on_descendants).pack(side=tk.LEFT, padx=2)
+        ttk.Button(r2, text="Quan hệ A - B", command=self._on_relationship).pack(side=tk.LEFT, padx=2)
+
+        # Vùng kết quả
+        ttk.Label(right_panel, text="Kết quả / Sơ đồ cây gia phả:").pack(anchor=tk.W)
+        self.text_area = tk.Text(right_panel, wrap=tk.NONE, font=("Consolas", 10))
+        y_sb = ttk.Scrollbar(right_panel, orient=tk.VERTICAL, command=self.text_area.yview)
+        x_sb = ttk.Scrollbar(right_panel, orient=tk.HORIZONTAL, command=self.text_area.xview)
+        self.text_area.configure(yscrollcommand=y_sb.set, xscrollcommand=x_sb.set)
+        self.text_area.pack(side=tk.TOP, fill=tk.BOTH, expand=True)
+        y_sb.pack(side=tk.RIGHT, fill=tk.Y)
+        x_sb.pack(side=tk.BOTTOM, fill=tk.X)
+
+    def _set_output(self, content: str):
+        self.text_area.delete("1.0", tk.END)
+        self.text_area.insert(tk.END, content)
+
+    def _on_generate_data(self):
+        try:
+            n = int(self.n_entry.get().strip())
+            seed = int(self.seed_entry.get().strip())
+            if n <= 0 or n > 100000:
+                raise ValueError
+        except ValueError:
+            messagebox.showwarning("Lỗi nhập liệu", "n phải nằm trong khoảng 1..100000 và seed là số nguyên.")
+            return
+
+        self.system.generate_mock_family(n=n, seed=seed)
+        gens = len(self.system.generations_sorted)
+        self._set_output(f"Đã sinh {n} người với seed={seed}. Tổng số đời hiện có: {gens}.")
+
+    def _render_tree(self):
+        try:
+            max_d = max(1, int(self.depth_entry.get().strip()))
+        except ValueError:
+            max_d = 5
+        self._set_output(self.system.print_tree_recursive(max_depth=max_d))
+
+    def _on_find_person(self):
+        person = self.system.find_person(self.find_id_entry.get())
+        if not person:
+            self._set_output("Không tìm thấy người có mã này trên BST.")
+            return
+        children_str = ", ".join(f"{c.full_name} ({c.person_id}, {c.birth_year})" for c in person.children) or "Không có"
+        depth = self.system.max_depth_recursive(person)
+        desc = self.system.count_descendants_recursive(person)
+        self._set_output(
+            f"Mã: {person.person_id}\n"
+            f"Họ tên: {person.full_name}\n"
+            f"Năm sinh: {person.birth_year}\n"
+            f"Đời: {person.generation}\n"
+            f"Cha/mẹ: {person.parent.full_name + ' (' + person.parent.person_id + ')' if person.parent else 'Gốc'}\n"
+            f"Độ sâu nhánh tính từ người này: {depth}\n"
+            f"Tổng số hậu duệ: {desc}\n"
+            f"Danh sách con (đã sắp xếp): {children_str}"
+        )
+
+    def _on_add_person(self):
+        try:
+            year = int(self.new_year_entry.get().strip())
+        except ValueError:
+            messagebox.showwarning("Lỗi nhập liệu", "Năm sinh phải là số nguyên.")
+            return
+        ok, msg = self.system.add_person(
+            self.new_id_entry.get(),
+            self.new_name_entry.get(),
+            year,
+            self.new_parent_entry.get() or None,
+        )
+        (messagebox.showinfo if ok else messagebox.showerror)("Kết quả thêm người", msg)
+        if ok:
+            self._render_tree()
+
+    def _on_add_child(self):
+        try:
+            year = int(self.new_year_entry.get().strip())
+        except ValueError:
+            messagebox.showwarning("Lỗi nhập liệu", "Năm sinh phải là số nguyên.")
+            return
+        ok, msg = self.system.add_child(
+            self.new_parent_entry.get(),
+            self.new_id_entry.get(),
+            self.new_name_entry.get(),
+            year,
+        )
+        (messagebox.showinfo if ok else messagebox.showerror)("Kết quả thêm con", msg)
+        if ok:
+            self._render_tree()
+
+    def _on_print_gen(self):
+        try:
+            gen = int(self.gen_entry.get().strip())
+        except ValueError:
+            messagebox.showwarning("Lỗi nhập liệu", "Số đời phải là số nguyên.")
+            return
+        members = self.system.get_generation_members(gen)
+        if not members:
+            self._set_output(f"Không có thành viên nào ở đời {gen}.")
+            return
+        lines = [f"=== DANH SÁCH ĐỜI {gen} (xếp theo năm sinh tăng dần, trùng năm sinh xếp theo mã) ==="]
+        for m in members:
+            lines.append(f"- {m.full_name} ({m.person_id}) | Năm sinh: {m.birth_year}")
+        self._set_output("\n".join(lines))
+
+    def _on_search_year(self):
+        try:
+            gen = int(self.gen_entry.get().strip())
+            year = int(self.year_search_entry.get().strip())
+        except ValueError:
+            messagebox.showwarning("Lỗi nhập liệu", "Vui lòng nhập số đời và năm sinh là số nguyên.")
+            return
+        found = self.system.search_in_generation_by_year(gen, year)
+        if not found:
+            self._set_output(f"Tìm kiếm nhị phân: Không tìm thấy ai sinh năm {year} ở đời {gen}.")
+            return
+        lines = [f"Tìm kiếm nhị phân tại đời {gen} với năm sinh {year}:"]
+        for p in found:
+            lines.append(f"- {p.full_name} ({p.person_id}), sinh năm {p.birth_year}")
+        self._set_output("\n".join(lines))
+
+    def _on_lca(self):
+        a_id = self.id_a_entry.get().strip()
+        b_id = self.id_b_entry.get().strip()
+        lca = self.system.find_lca_recursive(a_id, b_id)
+        if lca:
+            self._set_output(
+                f"Tổ tiên chung gần nhất của '{a_id}' và '{b_id}': "
+                f"{lca.full_name} ({lca.person_id}), Đời {lca.generation}, sinh năm {lca.birth_year}."
+            )
+        else:
+            self._set_output(f"Không tìm thấy tổ tiên chung giữa '{a_id}' và '{b_id}'.")
+
+    def _on_descendants(self):
+        target_id = self.id_a_entry.get().strip() or self.find_id_entry.get().strip()
+        person = self.system.find_person(target_id)
+        if not person:
+            self._set_output(f"Không tìm thấy người có mã '{target_id}'.")
+            return
+        count = self.system.count_descendants_recursive(person)
+        self._set_output(f"Tổng số hậu duệ của {person.full_name} ({person.person_id}): {count} người.")
+
+    def _on_relationship(self):
+        msg = self.system.get_relationship(self.id_a_entry.get(), self.id_b_entry.get())
+        self._set_output(msg)
+
+
+if __name__ == "__main__":
+    win = tk.Tk()
+    FamilyTreeTkinterUI(win)
+    win.mainloop()

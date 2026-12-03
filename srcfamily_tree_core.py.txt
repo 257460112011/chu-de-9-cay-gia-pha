@@ -1,0 +1,464 @@
+from __future__ import annotations
+import random
+from typing import Callable, Optional
+
+
+class Person:
+    """Đại diện một thành viên trong cây gia phả."""
+
+    def __init__(self, person_id: str, full_name: str, birth_year: int, parent_id: Optional[str] = None):
+        self.person_id: str = person_id.strip()
+        self.full_name: str = full_name.strip()
+        self.birth_year: int = int(birth_year)
+        self.parent_id: Optional[str] = parent_id.strip() if parent_id else None
+        self.parent: Optional[Person] = None
+        self.children: list[Person] = []
+        self.generation: int = 1
+
+    def __repr__(self) -> str:
+        return f"Person(id={self.person_id!r}, name={self.full_name!r}, year={self.birth_year}, gen={self.generation})"
+
+
+class BSTNode:
+    """Nút của cây tìm kiếm nhị phân (BST) khóa theo mã người (person_id)."""
+
+    def __init__(self, key: str, person: Person):
+        self.key: str = key
+        self.person: Person = person
+        self.left: Optional[BSTNode] = None
+        self.right: Optional[BSTNode] = None
+
+
+class BinarySearchTree:
+    """BST tự cài đặt để tra cứu người theo mã."""
+
+    def __init__(self):
+        self.root: Optional[BSTNode] = None
+        self.size: int = 0
+
+    def insert(self, key: str, person: Person) -> bool:
+        key = key.strip()
+        if not key:
+            return False
+
+        def _insert(node: Optional[BSTNode], k: str, p: Person) -> tuple[Optional[BSTNode], bool]:
+            if node is None:
+                return BSTNode(k, p), True
+            if k < node.key:
+                node.left, inserted = _insert(node.left, k, p)
+                return node, inserted
+            if k > node.key:
+                node.right, inserted = _insert(node.right, k, p)
+                return node, inserted
+            return node, False  # Trùng khóa
+
+        self.root, ok = _insert(self.root, key, person)
+        if ok:
+            self.size += 1
+        return ok
+
+    def search(self, key: str) -> Optional[Person]:
+        key = key.strip()
+        curr = self.root
+        while curr is not None:
+            if key == curr.key:
+                return curr.person
+            curr = curr.left if key < curr.key else curr.right
+        return None
+
+
+class ArrayQueue:
+    """Hàng đợi (Queue) tự cài đặt bằng mảng động + chỉ số đầu/cuối (amortized O(1) dequeue)."""
+
+    def __init__(self):
+        self._data: list[Person] = []
+        self._head: int = 0
+
+    def enqueue(self, item: Person) -> None:
+        self._data.append(item)
+
+    def dequeue(self) -> Optional[Person]:
+        if self.is_empty():
+            return None
+        item = self._data[self._head]
+        self._head += 1
+        # Thu gọn mảng khi phần đã duyệt chiếm quá nửa dung lượng
+        if self._head > 64 and self._head * 2 >= len(self._data):
+            self._data = self._data[self._head:]
+            self._head = 0
+        return item
+
+    def is_empty(self) -> bool:
+        return self._head >= len(self._data)
+
+    def __len__(self) -> int:
+        return len(self._data) - self._head
+
+
+def custom_merge_sort(items: list[Person], key_fn: Callable[[Person], tuple]) -> list[Person]:
+    """Thuật toán Merge Sort tự cài đặt (ổn định, O(n log n))."""
+    n = len(items)
+    if n <= 1:
+        return list(items)
+    mid = n // 2
+    left = custom_merge_sort(items[:mid], key_fn)
+    right = custom_merge_sort(items[mid:], key_fn)
+
+    merged: list[Person] = []
+    i = j = 0
+    while i < len(left) and j < len(right):
+        if key_fn(left[i]) <= key_fn(right[j]):
+            merged.append(left[i])
+            i += 1
+        else:
+            merged.append(right[j])
+            j += 1
+    while i < len(left):
+        merged.append(left[i])
+        i += 1
+    while j < len(right):
+        merged.append(right[j])
+        j += 1
+    return merged
+
+
+def custom_binary_search_by_year(sorted_people: list[Person], target_year: int) -> list[Person]:
+    """
+    Tìm kiếm nhị phân tự cài đặt trên danh sách đã sắp xếp theo birth_year tăng dần.
+    Trả về tất cả thành viên có birth_year == target_year.
+    """
+    if not sorted_people:
+        return []
+
+    low, high = 0, len(sorted_people) - 1
+    first_idx = -1
+    while low <= high:
+        mid = (low + high) // 2
+        year_mid = sorted_people[mid].birth_year
+        if year_mid == target_year:
+            first_idx = mid
+            high = mid - 1  # Tìm phần tử đầu tiên khớp năm sinh
+        elif year_mid < target_year:
+            low = mid + 1
+        else:
+            high = mid - 1
+
+    if first_idx == -1:
+        return []
+
+    result: list[Person] = []
+    idx = first_idx
+    while idx < len(sorted_people) and sorted_people[idx].birth_year == target_year:
+        result.append(sorted_people[idx])
+        idx += 1
+    return result
+
+
+class FamilyTreeSystem:
+    """Hệ thống quản lý cây gia phả: Cây tổng quát + BST + BFS + Đệ quy + Sắp xếp + Chặn chu trình."""
+
+    def __init__(self):
+        self.roots: list[Person] = []
+        self.bst: BinarySearchTree = BinarySearchTree()
+        self.total_people: int = 0
+        self.generations_sorted: dict[int, list[Person]] = {}
+
+    def find_person(self, person_id: str) -> Optional[Person]:
+        return self.bst.search(person_id)
+
+    def _sort_children_of(self, person: Person) -> None:
+        """Sắp xếp con theo năm sinh tăng dần; trùng năm sinh xếp tăng dần theo mã."""
+        person.children = custom_merge_sort(
+            person.children,
+            key_fn=lambda p: (p.birth_year, p.person_id),
+        )
+
+    def would_create_cycle(self, person_id: str, new_parent_id: Optional[str]) -> bool:
+        """
+        Kiểm tra nếu gán new_parent_id làm cha/mẹ của person_id có tạo vòng lặp hay không.
+        Một người không thể là tổ tiên của chính mình (trực tiếp hoặc gián tiếp).
+        """
+        pid = person_id.strip()
+        par_id = new_parent_id.strip() if new_parent_id else None
+        if not par_id:
+            return False
+        if pid == par_id:
+            return True
+
+        visited_ids: list[str] = []
+        curr = self.find_person(par_id)
+        while curr is not None:
+            if curr.person_id == pid:
+                return True
+            if curr.person_id in visited_ids:
+                return True
+            visited_ids.append(curr.person_id)
+            curr = curr.parent
+        return False
+
+    def add_person(
+        self,
+        person_id: str,
+        full_name: str,
+        birth_year: int,
+        parent_id: Optional[str] = None,
+    ) -> tuple[bool, str]:
+        pid = person_id.strip()
+        name = full_name.strip()
+        par_id = parent_id.strip() if parent_id else None
+
+        if not pid:
+            return False, "Mã người không được để trống."
+        if not name:
+            return False, "Họ tên không được để trống."
+        if int(birth_year) < 0 or int(birth_year) > 2100:
+            return False, "Năm sinh không hợp lệ."
+        if self.find_person(pid) is not None:
+            return False, f"Mã '{pid}' đã tồn tại trong cây."
+
+        parent_node: Optional[Person] = None
+        if par_id:
+            parent_node = self.find_person(par_id)
+            if parent_node is None:
+                return False, f"Không tìm thấy cha/mẹ có mã '{par_id}'."
+            if int(birth_year) < parent_node.birth_year:
+                return False, f"Năm sinh con ({birth_year}) không thể nhỏ hơn năm sinh cha/mẹ ({parent_node.birth_year})."
+            if self.would_create_cycle(pid, par_id):
+                return False, f"Chặn thao tác: gắn '{par_id}' làm cha/mẹ của '{pid}' sẽ tạo vòng lặp quan hệ."
+
+        new_person = Person(pid, name, int(birth_year), par_id)
+        if not self.bst.insert(pid, new_person):
+            return False, f"Không thể chèn mã '{pid}' vào BST."
+
+        if parent_node is not None:
+            new_person.parent = parent_node
+            parent_node.children.append(new_person)
+            self._sort_children_of(parent_node)
+        else:
+            self.roots.append(new_person)
+            self.roots = custom_merge_sort(self.roots, key_fn=lambda p: (p.birth_year, p.person_id))
+
+        self.total_people += 1
+        self.bfs_traverse_and_index()
+        return True, f"Thêm thành công {new_person.full_name} ({new_person.person_id})."
+
+    def add_child(
+        self,
+        parent_id: str,
+        child_id: str,
+        child_name: str,
+        child_birth_year: int,
+    ) -> tuple[bool, str]:
+        par_id = parent_id.strip()
+        if not par_id:
+            return False, "Vui lòng nhập mã cha/mẹ khi thêm con."
+        if self.find_person(par_id) is None:
+            return False, f"Không tìm thấy cha/mẹ có mã '{par_id}'."
+        return self.add_person(child_id, child_name, child_birth_year, par_id)
+
+    # --- Hàng đợi & Duyệt theo từng đời (BFS) ---
+    def bfs_traverse_and_index(self) -> dict[int, list[Person]]:
+        """
+        Duyệt theo mức (từng đời) bằng hàng đợi tự cài đặt (ArrayQueue),
+        cập nhật thuộc tính generation và sắp xếp từng đời theo năm sinh tăng dần (rồi mã).
+        """
+        raw_levels: dict[int, list[Person]] = {}
+        queue = ArrayQueue()
+
+        for r in self.roots:
+            r.generation = 1
+            queue.enqueue(r)
+
+        while not queue.is_empty():
+            curr = queue.dequeue()
+            if curr is None:
+                break
+            gen = curr.generation
+            if gen not in raw_levels:
+                raw_levels[gen] = []
+            raw_levels[gen].append(curr)
+
+            for ch in curr.children:
+                ch.generation = gen + 1
+                queue.enqueue(ch)
+
+        sorted_levels: dict[int, list[Person]] = {}
+        # Sắp xếp danh sách khóa đời tăng dần bằng merge sort trên list số nguyên
+        gen_keys = sorted(raw_levels.keys())
+        for g in gen_keys:
+            sorted_levels[g] = custom_merge_sort(
+                raw_levels[g],
+                key_fn=lambda p: (p.birth_year, p.person_id),
+            )
+        self.generations_sorted = sorted_levels
+        return sorted_levels
+
+    def get_generation_members(self, generation: int) -> list[Person]:
+        if not self.generations_sorted:
+            self.bfs_traverse_and_index()
+        return self.generations_sorted.get(generation, [])
+
+    def search_in_generation_by_year(self, generation: int, birth_year: int) -> list[Person]:
+        members = self.get_generation_members(generation)
+        return custom_binary_search_by_year(members, int(birth_year))
+
+    # --- Các hàm đệ quy ---
+    def count_descendants_recursive(self, person: Person) -> int:
+        """Đệ quy đếm tổng số hậu duệ (con, cháu, chắt...) của một người."""
+        if not person.children:
+            return 0
+        total = 0
+        for child in person.children:
+            total += 1 + self.count_descendants_recursive(child)
+        return total
+
+    def max_depth_recursive(self, person: Person) -> int:
+        """Đệ quy tính chiều sâu nhánh tính từ person (nút lá có chiều sâu 1)."""
+        if not person.children:
+            return 1
+        max_child_depth = 0
+        for child in person.children:
+            d = self.max_depth_recursive(child)
+            if d > max_child_depth:
+                max_child_depth = d
+        return 1 + max_child_depth
+
+    def _ancestor_path_recursive(self, person: Optional[Person]) -> list[Person]:
+        """Đệ quy lấy đường đi tổ tiên từ gốc -> ... -> person."""
+        if person is None:
+            return []
+        if person.parent is None:
+            return [person]
+        return self._ancestor_path_recursive(person.parent) + [person]
+
+    def find_lca_recursive(self, id_a: str, id_b: str) -> Optional[Person]:
+        """Tìm tổ tiên chung gần nhất (LCA) của hai người qua đường dẫn tổ tiên đệ quy."""
+        a = self.find_person(id_a)
+        b = self.find_person(id_b)
+        if a is None or b is None:
+            return None
+
+        path_a = self._ancestor_path_recursive(a)
+        path_b = self._ancestor_path_recursive(b)
+
+        def _match_lca(idx: int, last_common: Optional[Person]) -> Optional[Person]:
+            if idx >= len(path_a) or idx >= len(path_b):
+                return last_common
+            if path_a[idx].person_id == path_b[idx].person_id:
+                return _match_lca(idx + 1, path_a[idx])
+            return last_common
+
+        return _match_lca(0, None)
+
+    def print_tree_recursive(self, max_depth: int = 5) -> str:
+        """Duyệt và dựng chuỗi biểu diễn cây gia phả theo từng nhánh bằng đệ quy."""
+        if not self.roots:
+            return "Cây gia phả hiện đang trống."
+
+        lines: list[str] = []
+
+        def _dfs_render(node: Person, depth: int, prefix: str, is_last: bool) -> None:
+            connector = "└── " if is_last else "├── "
+            lines.append(
+                f"{prefix}{connector}[Đời {node.generation}] {node.full_name} ({node.person_id}, sinh {node.birth_year})"
+            )
+            if depth >= max_depth:
+                if node.children:
+                    child_prefix = prefix + ("    " if is_last else "│   ")
+                    lines.append(f"{child_prefix}└── ... (đã đạt giới hạn độ sâu {max_depth})")
+                return
+            child_prefix = prefix + ("    " if is_last else "│   ")
+            for idx, child in enumerate(node.children):
+                _dfs_render(child, depth + 1, child_prefix, idx == len(node.children) - 1)
+
+        for idx, root in enumerate(self.roots):
+            lines.append(f"=== GỐC {idx + 1}: {root.full_name} ({root.person_id}, sinh {root.birth_year}) ===")
+            for c_idx, child in enumerate(root.children):
+                _dfs_render(child, 2, "", c_idx == len(root.children) - 1)
+            lines.append("")
+
+        return "\n".join(lines).strip()
+
+    def get_relationship(self, id_a: str, id_b: str) -> str:
+        """Xác định quan hệ giữa hai người A và B."""
+        a = self.find_person(id_a)
+        b = self.find_person(id_b)
+        if a is None or b is None:
+            return "Không tìm thấy đủ thông tin hai người cần kiểm tra."
+        if a.person_id == b.person_id:
+            return f"'{a.full_name}' ({a.person_id}) và '{b.full_name}' ({b.person_id}) là cùng một người."
+
+        path_a = self._ancestor_path_recursive(a)
+        path_b = self._ancestor_path_recursive(b)
+
+        # Kiểm tra A là tổ tiên của B
+        for idx, anc in enumerate(path_b):
+            if anc.person_id == a.person_id:
+                gen_diff = (len(path_b) - 1) - idx
+                return f"'{a.full_name}' ({a.person_id}) là tổ tiên cách '{b.full_name}' ({b.person_id}) {gen_diff} đời."
+
+        # Kiểm tra B là tổ tiên của A
+        for idx, anc in enumerate(path_a):
+            if anc.person_id == b.person_id:
+                gen_diff = (len(path_a) - 1) - idx
+                return f"'{a.full_name}' ({a.person_id}) là hậu duệ cách '{b.full_name}' ({b.person_id}) {gen_diff} đời."
+
+        lca = self.find_lca_recursive(a.person_id, b.person_id)
+        if lca is None:
+            return f"'{a.full_name}' ({a.person_id}) và '{b.full_name}' ({b.person_id}) không có tổ tiên chung trong dữ liệu hiện tại."
+
+        pos_a = next(i for i, p in enumerate(path_a) if p.person_id == lca.person_id)
+        pos_b = next(i for i, p in enumerate(path_b) if p.person_id == lca.person_id)
+        dist_a = (len(path_a) - 1) - pos_a
+        dist_b = (len(path_b) - 1) - pos_b
+
+        if dist_a == 1 and dist_b == 1:
+            return (
+                f"'{a.full_name}' ({a.person_id}) và '{b.full_name}' ({b.person_id}) là anh/chị/em ruột "
+                f"(chung cha/mẹ: '{lca.full_name}', {lca.person_id})."
+            )
+
+        return (
+            f"'{a.full_name}' ({a.person_id}) và '{b.full_name}' ({b.person_id}) có tổ tiên chung gần nhất là "
+            f"'{lca.full_name}' ({lca.person_id}, Đời {lca.generation}); "
+            f"A cách LCA {dist_a} đời, B cách LCA {dist_b} đời."
+        )
+
+    def generate_mock_family(self, n: int, seed: int = 42) -> None:
+        """Sinh cây gia phả giả lập quy mô n người với seed cố định, đảm bảo không có chu trình."""
+        rng = random.Random(seed)
+        self.__init__()
+        if n <= 0:
+            return
+
+        surnames = ["Nguyễn", "Trần", "Lê", "Phạm", "Hoàng", "Huỳnh", "Phan", "Vũ", "Đặng", "Bùi"]
+        middle_names = ["Văn", "Thị", "Minh", "Quốc", "Gia", "Đức", "Ngọc", "Thanh", "Hữu", "Hoài"]
+        given_names = ["An", "Bình", "Châu", "Dũng", "Giang", "Hải", "Hưng", "Khánh", "Kiệt", "Linh", "Nam", "Phúc", "Trang"]
+
+        created: list[Person] = []
+        root_id = "P000001"
+        root_name = f"{rng.choice(surnames)} {rng.choice(middle_names)} {rng.choice(given_names)}"
+        root = Person(root_id, root_name, 1850, None)
+        self.roots.append(root)
+        self.bst.insert(root_id, root)
+        created.append(root)
+
+        for i in range(2, n + 1):
+            pid = f"P{i:06d}"
+            # Chọn ngẫu nhiên một người đã tạo trước đó làm cha/mẹ (luôn đảm bảo tính DAG / không chu trình)
+            parent = created[rng.randint(0, len(created) - 1)]
+            # Khoảng cách thế hệ 18..38 năm, cho phép trùng năm sinh ở cùng nhánh/đời để test sắp xếp & binary search
+            birth_year = min(2026, parent.birth_year + rng.randint(18, 38))
+            full_name = f"{rng.choice(surnames)} {rng.choice(middle_names)} {rng.choice(given_names)} {i}"
+
+            person = Person(pid, full_name, birth_year, parent.person_id)
+            person.parent = parent
+            self.bst.insert(pid, person)
+            parent.children.append(person)
+            created.append(person)
+
+        for node in created:
+            self._sort_children_of(node)
+
+        self.total_people = len(created)
+        self.bfs_traverse_and_index()

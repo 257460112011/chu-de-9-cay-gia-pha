@@ -1,0 +1,40 @@
+name: Run Tests, Benchmark and Plots
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install matplotlib
+
+      - name: Run unit and comparison tests
+        run: |
+          python -m unittest discover -s tests -p "test_*.py" -v
+
+      - name: Run benchmark and generate charts
+        run: |
+          PYTHONPATH=src python src/benchmark.py
+          PYTHONPATH=src python src/plots.py
+
+      - name: Upload benchmark CSV and charts
+        uses: actions/upload-artifact@v4
+        with:
+          name: family-tree-artifacts
+          path: outputs/

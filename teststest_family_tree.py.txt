@@ -1,0 +1,88 @@
+import bisect
+import unittest
+from family_tree_core import FamilyTreeSystem, custom_binary_search_by_year, custom_merge_sort
+
+
+class TestFamilyTreeAndComparisons(unittest.TestCase):
+    def setUp(self):
+        self.sys = FamilyTreeSystem()
+        self.sys.generate_mock_family(n=200, seed=42)
+
+    def test_bst_search_matches_dict(self):
+        """Đối chứng tra cứu BST tự cài đặt với dict Python."""
+        reference_map = {}
+
+        def _collect(node):
+            reference_map[node.person_id] = node
+            for ch in node.children:
+                _collect(ch)
+
+        for r in self.sys.roots:
+            _collect(r)
+
+        for pid, expected in reference_map.items():
+            found = self.sys.find_person(pid)
+            self.assertIsNotNone(found)
+            self.assertEqual(found.person_id, expected.person_id)
+            self.assertEqual(found.birth_year, expected.birth_year)
+
+        self.assertIsNone(self.sys.find_person("NON_EXISTENT"))
+
+    def test_merge_sort_matches_sorted_builtin(self):
+        """Đối chứng thuật toán sắp xếp tự cài đặt với hàm sorted() chuẩn."""
+        sample_people = self.sys.get_generation_members(2)
+        if not sample_people:
+            sample_people = [r for r in self.sys.roots]
+
+        ours = custom_merge_sort(sample_people, key_fn=lambda p: (p.birth_year, p.person_id))
+        expected = sorted(sample_people, key=lambda p: (p.birth_year, p.person_id))
+
+        self.assertEqual(
+            [(p.birth_year, p.person_id) for p in ours],
+            [(p.birth_year, p.person_id) for p in expected],
+        )
+
+    def test_binary_search_matches_bisect_module(self):
+        """Đối chứng tìm kiếm nhị phân tự cài đặt với bisect."""
+        for gen, members in self.sys.generations_sorted.items():
+            if not members:
+                continue
+            target_year = members[len(members) // 2].birth_year
+            ours = custom_binary_search_by_year(members, target_year)
+
+            years = [m.birth_year for m in members]
+            lo = bisect.bisect_left(years, target_year)
+            hi = bisect.bisect_right(years, target_year)
+            expected = members[lo:hi]
+
+            self.assertEqual([p.person_id for p in ours], [p.person_id for p in expected])
+
+    def test_cycle_prevention_and_self_ancestor(self):
+        """Kiểm tra chặn tạo vòng lặp quan hệ."""
+        # Không thể lấy chính mình làm cha/mẹ
+        ok_self, _ = self.sys.add_person("P000001", "Trùng Gốc", 1900, "P000001")
+        self.assertFalse(ok_self)
+
+        # Thêm nhánh A -> B -> C rồi thử gắn A làm con của C (tạo chu trình)
+        self.sys.add_person("CYCLE_A", "Người A", 1950, None)
+        self.sys.add_person("CYCLE_B", "Người B", 1975, "CYCLE_A")
+        self.sys.add_person("CYCLE_C", "Người C", 2000, "CYCLE_B")
+        self.assertTrue(self.sys.would_create_cycle("CYCLE_A", "CYCLE_C"))
+
+    def test_recursive_descendants_depth_lca_and_relationship(self):
+        """Kiểm tra đếm hậu duệ, độ sâu, LCA và quan hệ hai người."""
+        root = self.sys.find_person("P000001")
+        self.assertIsNotNone(root)
+        desc_cnt = self.sys.count_descendants_recursive(root)
+        self.assertEqual(desc_cnt, self.sys.total_people - 1)
+        self.assertGreaterEqual(self.sys.max_depth_recursive(root), 2)
+
+        lca = self.sys.find_lca_recursive("P000002", "P000003")
+        self.assertIsNotNone(lca)
+        rel_text = self.sys.get_relationship("P000002", "P000003")
+        self.assertIsInstance(rel_text, str)
+        self.assertGreater(len(rel_text), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

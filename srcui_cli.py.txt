@@ -1,0 +1,81 @@
+from family_tree_core import FamilyTreeSystem
+
+
+def run_cli():
+    system = FamilyTreeSystem()
+    system.generate_mock_family(n=25, seed=42)
+
+    while True:
+        print("\n=== MENU QUẢN LÝ CÂY GIA PHẢ (CHỦ ĐỀ 09) ===")
+        print("1. Vẽ / In cây gia phả")
+        print("2. Tìm người theo mã")
+        print("3. Thêm người")
+        print("4. Thêm con")
+        print("5. In theo đời & Tìm kiếm nhị phân theo năm sinh")
+        print("6. Tìm tổ tiên chung gần nhất (LCA)")
+        print("7. Đếm hậu duệ")
+        print("8. Quan hệ hai người")
+        print("9. Sinh lại dữ liệu giả lập (seed cố định)")
+        print("0. Thoát")
+
+        choice = input("Chọn chức năng: ").strip()
+        if choice == "0":
+            break
+        elif choice == "1":
+            d_raw = input("Độ sâu vẽ tối đa (mặc định 5): ").strip()
+            max_d = int(d_raw) if d_raw.isdigit() else 5
+            print(system.print_tree_recursive(max_depth=max_d))
+        elif choice == "2":
+            pid = input("Nhập mã người: ").strip()
+            p = system.find_person(pid)
+            if not p:
+                print("Không tìm thấy.")
+            else:
+                print(f"{p.full_name} ({p.person_id}) | Năm sinh: {p.birth_year} | Đời: {p.generation}")
+        elif choice == "3":
+            pid = input("Mã mới: ").strip()
+            name = input("Họ tên: ").strip()
+            year = int(input("Năm sinh: ").strip())
+            par = input("Mã cha/mẹ (để trống nếu là gốc): ").strip() or None
+            _, msg = system.add_person(pid, name, year, par)
+            print(msg)
+        elif choice == "4":
+            par = input("Mã cha/mẹ: ").strip()
+            cid = input("Mã con: ").strip()
+            name = input("Họ tên con: ").strip()
+            year = int(input("Năm sinh con: ").strip())
+            _, msg = system.add_child(par, cid, name, year)
+            print(msg)
+        elif choice == "5":
+            gen = int(input("Nhập số đời cần in: ").strip())
+            members = system.get_generation_members(gen)
+            for m in members:
+                print(f"  - {m.full_name} ({m.person_id}) | NS: {m.birth_year}")
+            y_raw = input("Tìm kiếm nhị phân theo năm sinh (Enter để bỏ qua): ").strip()
+            if y_raw:
+                found = system.search_in_generation_by_year(gen, int(y_raw))
+                print(f"Kết quả tìm năm {y_raw} ở đời {gen}: {[f'{x.full_name} ({x.person_id})' for x in found]}")
+        elif choice == "6":
+            a = input("Mã người A: ").strip()
+            b = input("Mã người B: ").strip()
+            lca = system.find_lca_recursive(a, b)
+            print("Tổ tiên chung gần nhất:", f"{lca.full_name} ({lca.person_id})" if lca else "Không có")
+        elif choice == "7":
+            pid = input("Mã người cần đếm hậu duệ: ").strip()
+            p = system.find_person(pid)
+            print("Số hậu duệ:", system.count_descendants_recursive(p) if p else "Không tìm thấy")
+        elif choice == "8":
+            a = input("Mã người A: ").strip()
+            b = input("Mã người B: ").strip()
+            print(system.get_relationship(a, b))
+        elif choice == "9":
+            n = int(input("Số người n (1000..100000): ").strip())
+            seed = int(input("Seed (mặc định 42): ").strip() or "42")
+            system.generate_mock_family(n=n, seed=seed)
+            print(f"Đã sinh {n} người với seed={seed}.")
+        else:
+            print("Lựa chọn không hợp lệ.")
+
+
+if __name__ == "__main__":
+    run_cli()
